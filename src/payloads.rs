@@ -45,12 +45,6 @@ pub struct Click {
 pub mod action {
     /// A click as described on `Click`.
     pub const CLICK: i32 = 0;
-    /// Shift + wheel down: one of the entry into the inventory.
-    pub const ONE_OUT: i32 = 1;
-    /// Shift + wheel up: one of the entry from the inventory back in.
-    pub const ONE_IN: i32 = 2;
-    /// Double-click: as much of the entry as the inventory holds.
-    pub const ALL: i32 = 3;
     /// Q: one of the entry dropped in front of the player; Ctrl+Q a stack.
     pub const DROP: i32 = 4;
     pub const DROP_STACK: i32 = 5;
@@ -97,6 +91,14 @@ pub mod perk {
     pub const OPEN_BOX: i32 = 2;
 }
 
+/// Server → client: a shulker box opened from the bag (`open`), or closed. While one is open,
+/// Shulker Peek steps aside so the box's contents never show twice on one screen.
+#[derive(PayloadCodec, Clone, Debug)]
+pub struct Boxed {
+    pub open: bool,
+}
+
+pub static BOXED: OnceLock<ToClient<Boxed>> = OnceLock::new();
 pub static VIEW: OnceLock<ToClient<View>> = OnceLock::new();
 pub static PERKS: OnceLock<ToClient<Perks>> = OnceLock::new();
 pub static NEAR: OnceLock<ToServer<Near>> = OnceLock::new();

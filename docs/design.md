@@ -264,3 +264,40 @@ the most of the item (`skills::most_held`), sent through Team's marker sender
 (`team::payloads::SHOW`, an optional dependency, as Map reads Team). Without Team the chests still
 glow. Measured in the game (2026-11-26): F over coal (only in the far chest of two) put a marker
 with the chest icon and "4" over that chest and on the minimap (`docs/find-team.png`).
+
+### 0.8.0: one control per job, and a shulker box opened from the bag
+
+**One job, one control** (owner, 2026-11-28: no two things on one screen doing the same job). Before:
+take had 5 gestures, putting in 4 controls, two brush buttons, and Tidy On Close repeated the sort
+button. Now:
+
+| Job | Control |
+|---|---|
+| Take | the game's own slot clicks on an entry: left a stack, right half, Shift into the inventory (double-click and Shift + wheel gone) |
+| Put the cursor's stack | click the list with it (right-click: one), as on a slot |
+| Deposit | one hopper button: what storage already holds; Shift (with Quick Deposit) the whole main inventory (the chest button gone) |
+| Tidy | one brush: the joined chests and the bag; hidden with Tidy On Close, which tidies both on closing. The bag's small brush shows only without the panel |
+| Search | click the box and type (Ctrl+F gone) |
+| Restock, order | one button each, as before |
+
+One surface per widget: the slot's count is shortened to 1.2k, so the entry's tooltip gives the exact
+total only then; the capacity bar's tooltip gives its numbers. `tools/facts_gate.py` holds Storage at
+0 findings (`tools/inventory.json`).
+
+**Shulker From Your Bag** (`storage.open_box`, after Peek): right-click a shulker box in the
+inventory (any screen showing it) and it opens without being placed.
+
+- The click: `item_stacked_on_other` (both sides, a right-click with an empty cursor on one box in
+  the player's inventory), cancelled with `cancellation_result = true` (without it the game still
+  picked the box up, measured); the hook has no host, so the server opens it on its next tick.
+- The menu: `host.open_menu` (the game's own 3-row chest screen, the box's name) backed by
+  `back_mod_menu_slots` with `MenuSlotPlace::HeldItem`: every click and shift-click on the 27
+  slots runs through the box item's handler in a transaction. The game backs only a stack in a
+  hand, so a hotbar box is selected and a main-inventory box changes places with the selected slot
+  (a move in one transaction) and goes back on close. The game locks the hand's slot while open and
+  closes the menu once the hand stops holding that box.
+- A vanilla shulker box has no item handler (measured: `PlaceUnresolved`), so Storage declares
+  the 17 box items with 27 slots (`item_container`); the game's own insert then never puts a
+  shulker box inside one.
+- While a box is open from the bag, Peek steps aside (`storage:boxed`), so its contents never show
+  twice on one screen.

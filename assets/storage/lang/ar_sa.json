@@ -3,7 +3,6 @@
   "storage.sort.count": "مرتب حسب العدد",
   "storage.sort.name": "مرتب حسب الاسم",
   "storage.sort.mod": "مرتب حسب المود",
-  "storage.empty": "حط كل شي في التخزين (إلا شريط الأدوات)",
   "storage.find_hint": "F: وريني الصندوق",
   "storage.total": "في المخزن: %1$s",
   "storage.group": "%1$s أنواع، %2$s كلها: اضغط تشوفها",
@@ -34,8 +33,7 @@
   "storage.sort.recent": "آخر شي تغيّر أول",
   "storage.sort.up": "ضغطة يمين: اعكس",
   "storage.sort.down": "معكوس (ضغطة يمين ترجعه)",
-  "storage.tidy": "رتّب الصناديق: ادمج الستاكات وحط المتشابه مع بعض",
-  "storage.match": "حط اللي موجود أصلاً في التخزين",
+  "storage.tidy": "رتّب: الصناديق وشنطتك",
   "storage.restock": "كمّل ستاكاتك من التخزين",
   "storage.capacity": "%1$s / %2$s خانة، %3$s صندوق",
   "storage.minimum": "خل منه %1$s على الأقل (Ctrl + العجلة)",
@@ -54,5 +52,7 @@
   "storage.config.furnace_feed": "الأفران تاخذ من الصناديق اللي لازقة فيها",
   "storage.node.open_box": "شلكر من شنطتك",
   "skills.perk.storage.open_box": "كبس يمين على صندوق الشلكر بشنطتك: ينفتح بدون ما تحطه",
-  "storage.config.shulker_open": "افتح صندوق الشلكر من شنطتك بكبسة يمين"
+  "storage.config.shulker_open": "افتح صندوق الشلكر من شنطتك بكبسة يمين",
+  "storage.deposit": "حط اللي موجود أصلاً في التخزين",
+  "storage.deposit_all": "مع Shift: كل شي (غير الشريط)"
 }

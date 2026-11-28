@@ -75,12 +75,23 @@ impl Hooks for Mod {
             let _ = r.register_setting(key.spec(MOD_ID));
         }
         r.attach_item_part_tag("minecraft:shulker_boxes", "storage:peek", std::sync::Arc::new(peek::Peek));
+        // A shulker box item gets the game's own item handler over its `minecraft:container` (27
+        // slots; the game's insert never puts a shulker box in), so a box opened from the bag is
+        // backed by the item itself. Measured: without this, backing the menu was refused.
+        for id in shulker::ITEMS {
+            let key = r.item_key(id);
+            r.item_container(&key, |_: &dyn mod_api::Host| Some(shulker::SLOTS as u32));
+        }
         skills::register(r);
         let mut handlers = r.payload_handlers();
         let mut view = handlers.registrar("1").optional();
         let _ = payloads::VIEW.set(view.play_to_client_typed(PayloadId("storage:view".into()), on_view));
         let _ = payloads::CLICK.set(view.play_to_server_typed(PayloadId("storage:click".into()), server::click));
         let _ = payloads::COMFORT.set(view.play_to_server_typed(PayloadId("storage:comfort".into()), skills::comfort));
+        let _ = payloads::BOXED.set(view.play_to_client_typed(PayloadId("storage:boxed".into()), |b: payloads::Boxed, _: &mut dyn IPayloadContext| {
+            peek::boxed(b.open);
+            Ok(())
+        }));
         let _ = payloads::PERKS.set(view.play_to_client_typed(PayloadId("storage:perks".into()), on_perks));
         let _ = payloads::NEAR.set(view.play_to_server_typed(PayloadId("storage:near".into()), skills::near));
     }
@@ -108,6 +119,7 @@ impl Hooks for Mod {
     }
 
     fn player_container_open(&self, host: &mut dyn ServerHost, event: &mut PlayerContainerOpenEvent<'_>) {
+        shulker::in_menu(event.player, true);
         if let Some(pos) = event.pos {
             server::opened(host, event.player, event.dimension, pos);
         }
@@ -115,6 +127,7 @@ impl Hooks for Mod {
 
     fn player_container_close(&self, host: &mut dyn ServerHost, event: &mut PlayerContainerCloseEvent<'_>) {
         server::closed(host, event.player);
+        shulker::in_menu(event.player, false);
         shulker::closed(host, event.player);
     }
 
@@ -161,6 +174,7 @@ impl Hooks for Mod {
     }
 
     fn screen_closing(&self, _: &dyn ClientHost, _: &mut ScreenClosingEvent<'_>) {
+        shulker::own_screen(false);
         client::closed();
     }
 

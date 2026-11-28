@@ -172,7 +172,7 @@
     {
       "id": "inventory",
       "title": "storage.node.inventory",
-      "icon": "minecraft:ender_chest",
+      "icon": "minecraft:bundle",
       "at": [
         2,
         2

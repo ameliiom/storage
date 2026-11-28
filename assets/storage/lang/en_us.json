@@ -3,7 +3,6 @@
   "storage.sort.count": "Sorted by count",
   "storage.sort.name": "Sorted by name",
   "storage.sort.mod": "Sorted by mod",
-  "storage.empty": "Put everything in (not the hotbar)",
   "storage.find_hint": "F: show the chest",
   "storage.total": "In storage: %1$s",
   "storage.group": "%1$s kinds, %2$s in all: click to show them",
@@ -34,8 +33,7 @@
   "storage.sort.recent": "Changed last first",
   "storage.sort.up": "Right-click: reverse",
   "storage.sort.down": "Reversed (right-click to undo)",
-  "storage.tidy": "Sort the chests: merge stacks and put like with like",
-  "storage.match": "Put in what storage already holds",
+  "storage.tidy": "Tidy: sort the chests and your bag",
   "storage.restock": "Fill your stacks from storage",
   "storage.capacity": "%1$s / %2$s slots, %3$s chests",
   "storage.minimum": "Keep at least %1$s (Ctrl + wheel)",
@@ -54,5 +52,7 @@
   "storage.config.furnace_feed": "Furnaces take from the chests they touch",
   "storage.node.open_box": "Shulker From Your Bag",
   "skills.perk.storage.open_box": "Right-click a shulker box in your inventory: it opens without placing it",
-  "storage.config.shulker_open": "Open a shulker box from your inventory with a right-click"
+  "storage.config.shulker_open": "Open a shulker box from your inventory with a right-click",
+  "storage.deposit": "Put in what storage already holds",
+  "storage.deposit_all": "Shift: everything (not the hotbar)"
 }

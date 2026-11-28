@@ -34,12 +34,13 @@ const EDGE: f32 = 4.0;
 /// The clear button at the search field's end.
 const CLEAR_W: f32 = 11.0;
 /// Two presses on one entry closer than this are a double-click.
-const DOUBLE_MS: u64 = 300;
 /// The pinned item ids, one a line (with a minimum after a space), in the game's `config/` folder.
 const PINS: &str = "storage-pins.txt";
 /// `View::comforts` bits the panel reads (`skills::COMFORTS` order).
 const FIND_BIT: i32 = 1;
 const EMPTY_BIT: i32 = 2;
+/// Tidy On Close: the panel's brush gives way to the automatic tidy.
+const AUTO_SORT_BIT: i32 = 4;
 const LOW_BIT: i32 = 16;
 
 /// A tab of the strip at the panel's side: everything, one category, or other mods' items.
@@ -64,19 +65,18 @@ const TABS: [(Tab, &str, &str); 7] = [
 /// The buttons under the list, in order: what each asks, its icon and its tooltip key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Button {
-    /// Sort chests (compact and order the chests themselves).
+    /// Tidy what the screen shows: the joined chests and your bag (hidden with Tidy On Close,
+    /// which does it on closing).
     Tidy,
-    /// Put in what storage already holds.
-    Match,
+    /// Put in what storage already holds; with Shift (and Quick Deposit) everything but the hotbar.
+    Deposit,
     /// Fill partial stacks from storage.
     Restock,
-    /// Put the whole inventory in (a comfort).
-    Empty,
     /// The list's order (right-click: direction).
     Order,
 }
 
-const BUTTONS: [Button; 5] = [Button::Tidy, Button::Match, Button::Restock, Button::Empty, Button::Order];
+const BUTTONS: [Button; 4] = [Button::Tidy, Button::Deposit, Button::Restock, Button::Order];
 
 /// Where the panel sits this frame, beside the chest's screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -484,16 +484,16 @@ fn sort_icon(sort: Sort) -> &'static str {
 fn button_icon(b: Button, sort: Sort) -> &'static str {
     match b {
         Button::Tidy => "minecraft:brush",
-        Button::Match => "minecraft:hopper",
+        Button::Deposit => "minecraft:hopper",
         Button::Restock => "minecraft:dropper",
-        Button::Empty => "minecraft:chest",
         Button::Order => sort_icon(sort),
     }
 }
 
-/// The buttons this player has, in order with no gaps (quick deposit is an earned comfort).
+/// The buttons this player has, in order with no gaps: the brush goes once Tidy On Close tidies
+/// by itself.
 fn buttons(view: &View) -> Vec<Button> {
-    BUTTONS.into_iter().filter(|b| *b != Button::Empty || view.comforts.0 & EMPTY_BIT != 0).collect()
+    BUTTONS.into_iter().filter(|b| *b != Button::Tidy || view.comforts.0 & AUTO_SORT_BIT == 0).collect()
 }
 
 /// Whether the panel shows: a container screen (or the own inventory beside chests) is open and
@@ -511,7 +511,11 @@ fn capacity(view: &View) -> (u64, u64) {
 /// Draws the panel under the screen's own items, tooltips and cursor stack.
 /// Where the bag's sort button sits, if this screen shows the player's inventory: top right of the
 /// own inventory (beside the crafting grid's title), or at the end of a chest's "Inventory" row.
-fn bag_button(screen: &ScreenView) -> Option<Rect> {
+/// None while the panel shows: its brush tidies the bag too.
+fn bag_button(screen: &ScreenView, panel: bool) -> Option<Rect> {
+    if panel {
+        return None;
+    }
     let [x, y, w, h] = screen.rect;
     if own_inventory(screen) {
         return Some([x + w - 16.0, y + 5.0, 11.0, 11.0]);
@@ -522,7 +526,8 @@ fn bag_button(screen: &ScreenView) -> Option<Rect> {
 
 /// The sort button: a small slot with the brush, the panel's own grammar.
 fn draw_bag_button(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView) {
-    let Some([x, y, w, h]) = bag_button(screen) else { return };
+    let panel = ui(|u| showing(screen, u));
+    let Some([x, y, w, h]) = bag_button(screen, panel) else { return };
     draw.fill([x, y, w, 1.0], 0xFF37_3737);
     draw.fill([x, y, 1.0, h], 0xFF37_3737);
     draw.fill([x + 1.0, y + h - 1.0, w - 1.0, 1.0], 0xFFFF_FFFF);
@@ -537,6 +542,7 @@ fn draw_bag_button(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &S
 }
 
 pub fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView) {
+    crate::shulker::own_screen(own_inventory(screen));
     draw_bag_button(host, draw, screen);
     ui(|u| {
         // The own inventory asks once whether chests are within reach (the server answers with
@@ -662,7 +668,7 @@ fn sort_key(sort: Sort) -> &'static str {
 
 /// Hover: the list slot's highlight and tooltip, and every control's tooltip, over everything.
 pub fn hover(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView) {
-    if bag_button(screen).is_some_and(|r| inside(r, screen.mouse)) {
+    if bag_button(screen, ui(|u| showing(screen, u))).is_some_and(|r| inside(r, screen.mouse)) {
         let _ = draw.gui_tooltip(&[Text::literal(tr(host, "storage.sort_bag", "Sort your bag"))], screen.mouse);
         return;
     }
@@ -699,7 +705,11 @@ pub fn hover(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenV
                             "%1$s kinds, %2$s in all: click to show them",
                             &[kinds.to_string(), sum.to_string()],
                         ))),
-                        None => l.push(Text::literal(fill("storage.total", "In storage: %1$s", &[total(&view, i).to_string()]))),
+                        // The exact total, only where the slot's number is shortened (1.2k).
+                        None if entries::count_text(total(&view, i)) != total(&view, i).to_string() => {
+                            l.push(Text::literal(fill("storage.total", "In storage: %1$s", &[total(&view, i).to_string()])))
+                        }
+                        None => {}
                     }
                     if view.comforts.0 & FIND_BIT != 0 && i < view.ids.len() {
                         l.push(line("storage.find_hint", "F: show the chest"));
@@ -728,10 +738,15 @@ pub fn hover(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenV
             vec![Text::literal(text)]
         } else if let Some(b) = buttons(&view).into_iter().enumerate().find(|(i, _)| inside(panel.button(*i), mouse)).map(|(_, b)| b) {
             match b {
-                Button::Tidy => vec![line("storage.tidy", "Sort the chests")],
-                Button::Match => vec![line("storage.match", "Put in what storage already holds")],
+                Button::Tidy => vec![line("storage.tidy", "Tidy: sort the chests and your bag")],
+                Button::Deposit => {
+                    let mut l = vec![line("storage.deposit", "Put in what storage already holds")];
+                    if view.comforts.0 & EMPTY_BIT != 0 {
+                        l.push(line("storage.deposit_all", "Shift: everything (not the hotbar)"));
+                    }
+                    l
+                }
                 Button::Restock => vec![line("storage.restock", "Fill your stacks from storage")],
-                Button::Empty => vec![line("storage.empty", "Put everything in (not the hotbar)")],
                 Button::Order => {
                     let dir = if u.reverse { "storage.sort.down" } else { "storage.sort.up" };
                     vec![line(sort_key(u.sort), sort_key(u.sort)), line(dir, dir)]
@@ -752,7 +767,7 @@ pub fn press(host: &dyn ClientHost, screen: &ScreenView, button: i32, modifiers:
     let mouse = screen.mouse;
     let shift = modifiers & 1 != 0;
     ui(|u| {
-        if button == 0 && bag_button(screen).is_some_and(|r| inside(r, mouse)) {
+        if button == 0 && bag_button(screen, showing(screen, u)).is_some_and(|r| inside(r, mouse)) {
             u.outbox.push(Request::Comfort(Comfort { kind: VarInt(comfort::BAG), index: VarInt(-1), id: String::new() }));
             return true;
         }
@@ -803,15 +818,9 @@ pub fn press(host: &dyn ClientHost, screen: &ScreenView, button: i32, modifiers:
                 reorder(host, u);
                 return true;
             }
-            // A second left press on the same entry, quickly: as much of it as the inventory holds.
-            let now = host.millis();
-            let double = button == 0
-                && !shift
-                && index.is_some_and(|i| u.last.is_some_and(|(j, t)| j == i && now.saturating_sub(t) < DOUBLE_MS));
-            u.last = if button == 0 && !double { index.map(|i| (i, now)) } else { None };
+            // The game's own slot clicks: left a stack, right half, Shift into the inventory.
             u.frozen |= shift;
-            let kind = if double { action::ALL } else { action::CLICK };
-            u.outbox.push(click(&view, index, button, shift, kind));
+            u.outbox.push(click(&view, index, button, shift, action::CLICK));
         } else if let Some(i) = (0..TABS.len()).find(|i| inside(panel.tab(*i), mouse)) {
             u.tab = Some(TABS[i].0);
             u.row = 0;
@@ -819,9 +828,9 @@ pub fn press(host: &dyn ClientHost, screen: &ScreenView, button: i32, modifiers:
         } else if let Some(b) = buttons(&view).into_iter().enumerate().find(|(i, _)| inside(panel.button(*i), mouse)).map(|(_, b)| b) {
             match b {
                 Button::Tidy => u.outbox.push(action(comfort::SORT)),
-                Button::Match => u.outbox.push(action(comfort::MATCH)),
+                Button::Deposit if shift && view.comforts.0 & EMPTY_BIT != 0 => u.outbox.push(action(comfort::EMPTY)),
+                Button::Deposit => u.outbox.push(action(comfort::MATCH)),
                 Button::Restock => u.outbox.push(action(comfort::RESTOCK)),
-                Button::Empty => u.outbox.push(action(comfort::EMPTY)),
                 Button::Order => {
                     if button == 1 {
                         u.reverse = !u.reverse;
@@ -857,9 +866,8 @@ fn held_entry(u: &Ui, mouse: [f32; 2]) -> Option<usize> {
     hovered(u, mouse).filter(|&i| u.view.as_ref().is_some_and(|v| i < v.ids.len()))
 }
 
-/// The wheel scrolls the list; with shift over an entry it moves one at a time: down takes one
-/// into the inventory, up puts one back. With Ctrl over a pinned entry (and the comfort), it
-/// raises or lowers the entry's minimum by a stack.
+/// The wheel scrolls the list. With Ctrl over a pinned entry (and the comfort), it raises or
+/// lowers the entry's minimum by a stack.
 pub fn scroll(host: &dyn ClientHost, screen: &ScreenView, by: f64, modifiers: u32) -> bool {
     ui(|u| {
         let Some(panel) = u.panel else { return false };
@@ -877,17 +885,6 @@ pub fn scroll(host: &dyn ClientHost, screen: &ScreenView, by: f64, modifiers: u3
                     save_pins(host, pins);
                     reorder(host, u);
                 }
-            }
-            return true;
-        }
-        if modifiers & 1 != 0 {
-            if let (Some(i), Some(view)) = (held_entry(u, screen.mouse), &u.view)
-                && !u.groups.contains_key(&i)
-            {
-                let kind = if by < 0.0 { action::ONE_OUT } else { action::ONE_IN };
-                let request = click(view, Some(i), 0, false, kind);
-                u.frozen = true;
-                u.outbox.push(request);
             }
             return true;
         }
@@ -919,13 +916,6 @@ pub fn key(host: &dyn ClientHost, screen: &ScreenView, key: &str, modifiers: u32
             return true;
         }
         let ctrl = modifiers & 2 != 0;
-        // Ctrl+F: to the search field.
-        if key == "key.keyboard.f" && ctrl {
-            if let Some((widgets, id)) = &mut u.widgets {
-                widgets.set_focus(host, Some(*id));
-            }
-            return true;
-        }
         let Some(view) = &u.view else { return false };
         // Q over an entry drops one in front of you, Ctrl+Q a stack, as from a slot.
         if key == "key.keyboard.q"

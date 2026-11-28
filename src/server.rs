@@ -13,7 +13,7 @@ use crate::payloads::{self, Click, View, action};
 use crate::skills;
 use mod_api::{
     BlockMetadata, ComponentId, Compound, Host, HostBlockStates, HostTransaction, IPayloadContext, ITEMS, ItemPlace, ItemResource,
-    ItemStack, LevelRef, PlayerRef, STORAGE, ServerHost, StoragePage, Tag, Transaction, VarInt, VarLong,
+    LevelRef, PlayerRef, STORAGE, ServerHost, StoragePage, Tag, Transaction, VarInt, VarLong,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
@@ -364,7 +364,9 @@ pub fn closed(host: &mut dyn ServerHost, uuid: u128) {
         let changed = gone.before.is_some_and(|b| b != fingerprint(&*host, &entries));
         let shared = with(|s| s.sessions.values().any(|x| x.dimension == gone.dimension && found.contains(&x.chest)));
         if changed && !shared {
+            // What the brush would tidy (it is hidden with this comfort): the chests and the bag.
             sort_network(host, level, chest, cap);
+            sort_bag(host, p);
         }
     }
 }
@@ -443,14 +445,6 @@ fn pull(
     refresh_all(host);
 }
 
-/// How many of `kind` the main inventory (hotbar included) still takes.
-fn room(host: &dyn ServerHost, p: PlayerRef, kind: &ItemResource) -> u64 {
-    let max = u64::from(host.max_stack_size(kind.item()).unwrap_or(64));
-    let slots = p.inventory_slots(host).unwrap_or_default();
-    let held: Vec<&ItemStack> = slots.iter().filter(|(s, st)| *s < 36 && st.count() > 0).map(|(_, st)| st).collect();
-    let free = 36u64.saturating_sub(held.len() as u64) * max;
-    free + held.iter().filter(|st| kind.matches(st)).map(|st| max.saturating_sub(u64::from(st.count()))).sum::<u64>()
-}
 
 /// Drops `amount` of `kind` from the network in front of the player, as Q drops from a slot.
 fn drop_out(host: &mut dyn ServerHost, p: PlayerRef, kind: &ItemResource, amount: u64) {
@@ -498,20 +492,6 @@ pub fn click(request: Click, cx: &mut dyn IPayloadContext) -> Result<(), String>
     let stack_of = |host: &dyn ServerHost, kind: &ItemResource| u64::from(host.max_stack_size(kind.item()).unwrap_or(64));
     match (request.action.0, &entry) {
         (action::CLICK, _) => {}
-        (action::ONE_OUT, Some(kind)) => take_to_inventory(host, p, kind, 1),
-        (action::ONE_IN, Some(kind)) => {
-            // From the main inventory before the hotbar, as a shift-click fills.
-            let slots = p.inventory_slots(&*host).unwrap_or_default();
-            let slot = slots.iter().filter(|(s, st)| *s < 36 && kind.matches(st)).map(|(s, _)| *s).max_by_key(|s| (*s >= 9, *s));
-            if let Some(slot) = slot {
-                store(host, p, ItemPlace::PlayerSlot { player: uuid, slot: slot as i32 }, Some(1));
-                refresh_all(host);
-            }
-        }
-        (action::ALL, Some(kind)) => {
-            let amount = room(&*host, p, kind);
-            take_to_inventory(host, p, kind, amount);
-        }
         (action::DROP, Some(kind)) => drop_out(host, p, kind, 1),
         (action::DROP_STACK, Some(kind)) => {
             let amount = stack_of(&*host, kind);

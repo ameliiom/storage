@@ -25,6 +25,13 @@ pub fn earned(peek: bool, open: bool) {
     OPEN_EARNED.store(open, Ordering::Relaxed);
 }
 
+/// Whether a box opened from the bag is on screen (the server says so).
+static BOXED: AtomicBool = AtomicBool::new(false);
+
+pub fn boxed(open: bool) {
+    BOXED.store(open, Ordering::Relaxed);
+}
+
 pub fn open_earned() -> bool {
     OPEN_EARNED.load(Ordering::Relaxed)
 }
@@ -70,7 +77,7 @@ fn contents(host: &dyn ClientHost, stack: &ItemStack) -> Vec<(i32, ItemStack)> {
 }
 
 fn on(host: &dyn ClientHost) -> bool {
-    EARNED.load(Ordering::Relaxed) && crate::setting::SHULKER_PEEK.read_client(host)
+    EARNED.load(Ordering::Relaxed) && !BOXED.load(Ordering::Relaxed) && crate::setting::SHULKER_PEEK.read_client(host)
 }
 
 #[derive(Clone)]

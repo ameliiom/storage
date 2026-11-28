@@ -128,7 +128,11 @@ pub fn comfort(request: Comfort, cx: &mut dyn IPayloadContext) -> Result<(), Str
             }
         }
         comfort::EMPTY if has(&*host, p, EMPTY) => server::empty(host, p),
-        comfort::SORT => server::sort_chests(host, p),
+        // Tidy sorts what the screen shows: the chests and the bag.
+        comfort::SORT => {
+            server::sort_chests(host, p);
+            server::sort_bag(host, p);
+        }
         comfort::MATCH => server::deposit_matching(host, p),
         comfort::RESTOCK => server::restock(host, p),
         comfort::BAG => server::sort_bag(host, p),

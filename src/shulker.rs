@@ -23,6 +23,26 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 pub const SLOTS: usize = 27;
+/// The shulker box items (vanilla's 17: plain and the 16 dye colours), declared with item slots.
+pub const ITEMS: [&str; 17] = [
+    "minecraft:shulker_box",
+    "minecraft:white_shulker_box",
+    "minecraft:orange_shulker_box",
+    "minecraft:magenta_shulker_box",
+    "minecraft:light_blue_shulker_box",
+    "minecraft:yellow_shulker_box",
+    "minecraft:lime_shulker_box",
+    "minecraft:pink_shulker_box",
+    "minecraft:gray_shulker_box",
+    "minecraft:light_gray_shulker_box",
+    "minecraft:cyan_shulker_box",
+    "minecraft:purple_shulker_box",
+    "minecraft:blue_shulker_box",
+    "minecraft:brown_shulker_box",
+    "minecraft:green_shulker_box",
+    "minecraft:red_shulker_box",
+    "minecraft:black_shulker_box",
+];
 pub const HOTBAR: usize = 9;
 const INVENTORY: usize = 36;
 const TAG: &str = "minecraft:shulker_boxes";
@@ -34,6 +54,8 @@ struct State {
     client_boxes: Vec<ItemKey>,
     /// Players with the comfort, as the server last read their tags (the click hook has no host).
     allowed: Vec<u128>,
+    /// Players with a container's menu open (their inventory screen is not one).
+    in_menu: Vec<u128>,
     /// Clicks seen, to open on the next server tick: player and inventory slot.
     asked: Vec<(u128, usize)>,
     /// Open boxes: the player's menu window, and the swap to undo on close.
@@ -49,7 +71,7 @@ pub struct Open {
     pub from: Option<usize>,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { boxes: Vec::new(), client_boxes: Vec::new(), allowed: Vec::new(), asked: Vec::new(), open: BTreeMap::new() });
+static STATE: Mutex<State> = Mutex::new(State { boxes: Vec::new(), client_boxes: Vec::new(), in_menu: Vec::new(), allowed: Vec::new(), asked: Vec::new(), open: BTreeMap::new() });
 
 fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
     f(&mut STATE.lock().unwrap_or_else(|e| e.into_inner()))
@@ -85,14 +107,14 @@ pub fn clicked(context: &dyn LoopContext, event: &mut ItemStackedOnOtherEvent<'_
     let player = e.player;
     // The player's own inventory: its slots are the last 36 of any menu, the first 36 counted
     // by inventory index in the inventory screen; the container index tells them apart.
-    eprintln!("[storage] box click: server={server} slot={} container={} container_slot={}", e.slot, e.container, e.container_slot);
-    if !inventory_container(e.container) {
+    // Only on the player's own inventory screen, where container 0 is their inventory; in a
+    // chest's screen the same numbers name the chest's slots, so the click stays the game's.
+    if e.container != 0 {
         return false;
     }
     if server {
         let Some(uuid) = player else { return false };
-        if !with(|s| s.allowed.contains(&uuid)) {
-            eprintln!("[storage] box click: not allowed");
+        if !with(|s| s.allowed.contains(&uuid) && !s.in_menu.contains(&uuid)) {
             return false;
         }
         with(|s| {
@@ -100,21 +122,31 @@ pub fn clicked(context: &dyn LoopContext, event: &mut ItemStackedOnOtherEvent<'_
                 s.asked.push((uuid, e.container_slot));
             }
         });
-        true
-    } else {
-        eprintln!("[storage] box click: client earned={}", crate::peek::open_earned());
-        crate::peek::open_earned()
+    } else if !crate::peek::open_earned() || !OWN_SCREEN.load(std::sync::atomic::Ordering::Relaxed) {
+        return false;
     }
+    // Handled: without this the game goes on to its own half-pickup even though the event is
+    // cancelled (measured: the box ended on the cursor).
+    e.cancellation_result = true;
+    true
 }
 
-/// The container index of the player's own inventory in `StackedOnOther` (0: the menu's first
-/// container is the player's for the inventory screen; in other menus the player's comes second).
-/// Kept separate so the in-game check decides it.
-fn inventory_container(container: usize) -> bool {
-    container == INVENTORY_CONTAINER.load(std::sync::atomic::Ordering::Relaxed)
+/// Client: whether the player's own inventory screen is on (`client::draw` says each frame).
+static OWN_SCREEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn own_screen(on: bool) {
+    OWN_SCREEN.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
-static INVENTORY_CONTAINER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// Server: a player opened (or closed) a menu of a container; only the plain inventory counts.
+pub fn in_menu(uuid: u128, open: bool) {
+    with(|s| {
+        s.in_menu.retain(|p| *p != uuid);
+        if open {
+            s.in_menu.push(uuid);
+        }
+    });
+}
 
 /// Server tick: the shulker box keys once tags are loaded, who has the comfort, and the boxes
 /// asked for.
@@ -160,7 +192,6 @@ fn slot_stack(host: &dyn ServerHost, p: PlayerRef, slot: usize) -> Option<mod_ap
 /// Opens the box in inventory slot `slot` for `p`.
 fn open(host: &mut dyn ServerHost, p: PlayerRef, slot: usize) {
     if with(|s| s.open.contains_key(&p.uuid())) || !is_box(slot_stack(&*host, p, slot).as_ref()) {
-        eprintln!("[storage] box open: not a box at {slot}");
         return;
     }
     let selected = p.selected_slot(&*host).unwrap_or(0);
@@ -191,8 +222,7 @@ fn open(host: &mut dyn ServerHost, p: PlayerRef, slot: usize) {
         .map_or_else(|| Text::translate("container.shulkerBox", Vec::new()), Text::literal);
     let window = match host.open_menu(p.uuid(), 3, title, Vec::new(), MenuReplace::CloseFirst) {
         Ok(Some(w)) => w,
-        other => {
-            eprintln!("[storage] box open: open_menu {other:?}");
+        _ => {
             undo(host, p, Open { window: -1, hand, from });
             return;
         }
@@ -204,8 +234,8 @@ fn open(host: &mut dyn ServerHost, p: PlayerRef, slot: usize) {
         undo(host, p, Open { window, hand, from });
         return;
     }
-    eprintln!("[storage] box open: window {window} hand {hand} from {from:?}");
     with(|s| s.open.insert(p.uuid(), Open { window, hand, from }));
+    tell(host, p, true);
 }
 
 /// Moves the stacks of inventory slots `a` and `b` past each other in one transaction (all of
@@ -231,8 +261,10 @@ fn swap(host: &mut dyn ServerHost, p: PlayerRef, a: usize, b: usize) -> bool {
 /// Puts the box back where it came from, when it changed places and both are still as left.
 fn undo(host: &mut dyn ServerHost, p: PlayerRef, open: Open) {
     let Some(from) = open.from else { return };
-    if is_box(slot_stack(&*host, p, open.hand).as_ref()) {
-        swap(host, p, open.hand, from);
+    let held = is_box(slot_stack(&*host, p, open.hand).as_ref());
+    let back = held && swap(host, p, open.hand, from);
+    if held && !back {
+        eprintln!("[storage] an open box could not go back to slot {from}");
     }
 }
 
@@ -241,6 +273,16 @@ pub fn closed(host: &mut dyn ServerHost, uuid: u128) {
     let Some(open) = with(|s| s.open.remove(&uuid)) else { return };
     if let Some(p) = crate::kit::players::by_uuid(&*host, uuid) {
         undo(host, p, open);
+        tell(host, p, false);
+    }
+}
+
+/// Tells the player's client whether a box from the bag is open (Peek steps aside meanwhile).
+fn tell(host: &mut dyn ServerHost, p: PlayerRef, open: bool) {
+    if let Some(token) = crate::payloads::BOXED.get()
+        && let Err(e) = token.send(host, p, &crate::payloads::Boxed { open })
+    {
+        eprintln!("[storage] telling the open box: {e:?}");
     }
 }
 
@@ -249,6 +291,7 @@ pub fn forget(uuid: u128) {
     with(|s| {
         s.open.remove(&uuid);
         s.asked.retain(|(p, _)| *p != uuid);
+        s.in_menu.retain(|p| *p != uuid);
     });
 }
 
