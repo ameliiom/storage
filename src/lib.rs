@@ -23,6 +23,7 @@ pub mod craft;
 pub mod furnace;
 pub mod organize;
 pub mod peek;
+pub mod recipe_tip;
 pub(crate) mod shulker;
 mod client;
 pub mod entries;
@@ -30,6 +31,17 @@ pub mod nbtjson;
 pub mod payloads;
 mod server;
 mod skills;
+
+/// What other mods may ask Storage for (an optional dependency, as Map reads Team).
+pub mod api {
+    use mod_api::{PlayerRef, ServerHost};
+
+    /// Up to `want` of plain item `id` from the joined chests around the player into their bag,
+    /// in one transaction; how many arrived. Builder calls it when a shape runs out of blocks.
+    pub fn refill(host: &mut dyn ServerHost, player: PlayerRef, id: &str, want: u64) -> u64 {
+        crate::server::refill(host, player, id, want)
+    }
+}
 
 use mod_api::{
     ClientHost, ClientTickPreEvent, EntityJoinLevelEvent, EntityLeaveLevelEvent, Flow, FurnaceBurnEvent, FurnaceExtractEvent, FurnaceSmeltEvent, Hooks, IPayloadContext, PayloadId, PlayerContainerCloseEvent,
@@ -54,8 +66,10 @@ pub(crate) mod setting {
     pub const FURNACE_FEED: Toggle = Toggle::on("furnace_feed");
     /// The server's switch for opening a shulker box from the bag.
     pub const SHULKER_OPEN: Toggle = Toggle::on("shulker_open");
+    /// A player's own switch for Recipe In The Tooltip (client).
+    pub const RECIPE_TIP: Toggle = Toggle::on("recipe_tooltip");
     /// Every setting: every comfort without Skills first.
-    pub const ALL: [Toggle; 4] = [crate::kit::comforts::ALL, SHULKER_PEEK, FURNACE_FEED, SHULKER_OPEN];
+    pub const ALL: [Toggle; 5] = [crate::kit::comforts::ALL, SHULKER_PEEK, FURNACE_FEED, SHULKER_OPEN, RECIPE_TIP];
 }
 
 fn on_view(view: payloads::View, _: &mut dyn IPayloadContext) -> Result<(), String> {
@@ -81,6 +95,7 @@ impl Hooks for Mod {
         key.label = "key.storage.stash".into();
         r.register_key_mapping(key);
         r.attach_item_part_tag("minecraft:shulker_boxes", "storage:peek", std::sync::Arc::new(peek::Peek));
+        r.attach_item_part_tag("storage:recipe_tooltip", "storage:recipe_tip", std::sync::Arc::new(recipe_tip::Tip));
         // A shulker box item gets the game's own item handler over its `minecraft:container` (27
         // slots; the game's insert never puts a shulker box in), so a box opened from the bag is
         // backed by the item itself. Measured: without this, backing the menu was refused.
@@ -98,6 +113,8 @@ impl Hooks for Mod {
             peek::boxed(b.open);
             Ok(())
         }));
+        let _ = payloads::STOCK_ASK.set(view.play_to_server_typed(PayloadId("storage:stock_ask".into()), recipe_tip::answer));
+        let _ = payloads::STOCK.set(view.play_to_client_typed(PayloadId("storage:stock".into()), recipe_tip::received));
         let _ = payloads::PERKS.set(view.play_to_client_typed(PayloadId("storage:perks".into()), on_perks));
         let _ = payloads::NEAR.set(view.play_to_server_typed(PayloadId("storage:near".into()), skills::near));
     }
@@ -166,6 +183,7 @@ impl Hooks for Mod {
     fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut ClientTickPreEvent) {
         client::tick(host);
         shulker::client_tick(host);
+        recipe_tip::flush(host);
         // Quick-stash: the key in the world (a screen takes keys for itself).
         let mut stash = false;
         while host.consume_click(MOD_ID, STASH_KEY) {
@@ -192,6 +210,7 @@ impl Hooks for Mod {
 
     fn screen_closing(&self, _: &dyn ClientHost, _: &mut ScreenClosingEvent<'_>) {
         shulker::own_screen(false);
+        recipe_tip::book_screen(false);
         client::closed();
     }
 

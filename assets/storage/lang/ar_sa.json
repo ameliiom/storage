@@ -53,5 +53,6 @@
   "storage.deposit": "حط اللي موجود أصلاً في التخزين",
   "storage.deposit_all": "مع Shift: كل شي (غير الشريط)",
   "key.storage.stash": "التخزين: حط بالصناديق اللي حولك",
-  "storage.stashed": "انحط %s غرض"
+  "storage.stashed": "انحط %s غرض",
+  "storage.config.recipe_tooltip": "Shift فوق الغرض: وصفته بالتلميح"
 }

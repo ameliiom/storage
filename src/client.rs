@@ -565,6 +565,7 @@ fn draw_bag_button(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &S
 
 pub fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenView) {
     crate::shulker::own_screen(own_inventory(screen));
+    crate::recipe_tip::book_screen(own_inventory(screen) || screen.menu == Some("minecraft:crafting"));
     draw_bag_button(host, draw, screen);
     ui(|u| {
         // The own inventory asks once whether chests are within reach (the server answers with

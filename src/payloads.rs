@@ -102,6 +102,23 @@ pub struct Boxed {
 }
 
 pub static BOXED: OnceLock<ToClient<Boxed>> = OnceLock::new();
+
+/// Client → server: how many of these items (ids) the bag and the joined chests around hold,
+/// for Recipe In The Tooltip.
+#[derive(PayloadCodec, Clone, Debug)]
+pub struct StockAsk {
+    pub ids: Vec<String>,
+}
+
+/// Server → client: the answer, a count beside each id.
+#[derive(PayloadCodec, Clone, Debug)]
+pub struct Stock {
+    pub ids: Vec<String>,
+    pub counts: Vec<VarLong>,
+}
+
+pub static STOCK_ASK: OnceLock<ToServer<StockAsk>> = OnceLock::new();
+pub static STOCK: OnceLock<ToClient<Stock>> = OnceLock::new();
 pub static VIEW: OnceLock<ToClient<View>> = OnceLock::new();
 pub static PERKS: OnceLock<ToClient<Perks>> = OnceLock::new();
 pub static NEAR: OnceLock<ToServer<Near>> = OnceLock::new();

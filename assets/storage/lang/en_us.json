@@ -53,5 +53,6 @@
   "storage.deposit": "Put in what storage already holds",
   "storage.deposit_all": "Shift: everything (not the hotbar)",
   "key.storage.stash": "Storage: stash into the chests around",
-  "storage.stashed": "Stashed %s items"
+  "storage.stashed": "Stashed %s items",
+  "storage.config.recipe_tooltip": "Shift over an item: its recipe in the tooltip"
 }

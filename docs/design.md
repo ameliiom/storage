@@ -330,3 +330,19 @@ same time; a friend picking up a dropped open box gets exactly one; quitting the
 open saved the box with what was left in it (3 emeralds) and the 10 diamonds taken out, once
 (read from the saved player file). Not driven by the test tool: a number-key swap onto the box's
 slots (the game leaves those to the mod, which answers none).
+
+### 0.9.0: Recipe in the tooltip (grounded pick 36)
+
+Hold Shift over an item a crafting recipe makes: its recipe shows inside the tooltip as a 3 x 3
+grid of the game's slots, laid out by the recipe's own pattern (shapeless: in order), each cell the
+ingredient you hold (else its first item), tinted red where your bag and the joined chests around
+you hold too few, as the recipe book marks what's missing. Not on the crafting table or your
+inventory, where the recipe book shows recipes. The client asks the server for the counts once a
+second per item (`storage:stock_ask` / `storage:stock`). Items: every vanilla crafting result
+(item tag `storage:recipe_tooltip`, written by `tools/recipe_tag.py` from the game's recipe files);
+mods' own recipes are not covered yet. Setting `recipe_tooltip`.
+Seen in the game: Shift over a stone pickaxe beside chests holding 1k cobblestone: the three stone
+cells plain, the two stick cells red.
+
+`storage::api::refill` (for Builder, pick 35): up to a stack of a plain item from the joined chests
+around the player into their bag, one transaction. Builder's side waits on its in-game check.

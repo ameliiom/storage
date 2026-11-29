@@ -768,23 +768,21 @@ pub fn deposit_matching(host: &mut dyn ServerHost, p: PlayerRef) {
     refresh_all(host);
 }
 
-/// Quick-stash (the stash key, no screen open): every stack of the main inventory (not the
-/// hotbar) whose item the chests around already hold goes into them: the joined networks of every
-/// linked container within reach (`NEAR`), each stack in one transaction (all of it or none).
-/// The Deposit button's job, reached from the world. A chest sound and the count answer it.
-pub fn stash(host: &mut dyn ServerHost, p: PlayerRef) {
-    let (Some(dimension), Some(at)) = (p.dimension(&*host), p.entity().block_position(&*host)) else { return };
-    let Some(level) = host.level(&dimension.to_string()) else { return };
-    let cap = skills::network(&*host, p);
+/// The joined chests around a player: the networks of every linked container within reach
+/// (`NEAR`), at most the player's network size. None when there are none.
+fn around(host: &dyn ServerHost, p: PlayerRef) -> Option<(LevelRef, Vec<Pos>)> {
+    let (dimension, at) = (p.dimension(host)?, p.entity().block_position(host)?);
+    let level = host.level(&dimension.to_string())?;
+    let cap = skills::network(host, p);
     let mut found: Vec<Pos> = Vec::new();
     for dx in -NEAR..=NEAR {
         for dy in -NEAR..=NEAR {
             for dz in -NEAR..=NEAR {
                 let pos = [at[0] + dx, at[1] + 1 + dy, at[2] + dz];
-                if dx * dx + dy * dy + dz * dz > NEAR * NEAR || found.contains(&pos) || block_at(&*host, level, pos) == Block::Other {
+                if dx * dx + dy * dy + dz * dz > NEAR * NEAR || found.contains(&pos) || block_at(host, level, pos) == Block::Other {
                     continue;
                 }
-                for c in walk(&*host, level, pos, cap) {
+                for c in walk(host, level, pos, cap) {
                     if found.len() < cap && !found.contains(&c) {
                         found.push(c);
                     }
@@ -792,9 +790,51 @@ pub fn stash(host: &mut dyn ServerHost, p: PlayerRef) {
             }
         }
     }
-    if found.is_empty() {
-        return;
+    (!found.is_empty()).then_some((level, found))
+}
+
+/// How many of each item `ids` the player's bag (with the off hand) and the joined chests around
+/// hold, any components.
+pub fn stock(host: &mut dyn ServerHost, p: PlayerRef, ids: &[String]) -> Vec<u64> {
+    let mut have: HashMap<String, u64> = HashMap::new();
+    for (_, st) in p.inventory_slots(&*host).unwrap_or_default() {
+        if st.count() > 0 {
+            *have.entry(st.item().id(&*host)).or_default() += u64::from(st.count());
+        }
     }
+    if let Some((level, found)) = around(&*host, p) {
+        for e in entries_of(host, level, &found) {
+            *have.entry(e.kind.item().id(&*host)).or_default() += e.total;
+        }
+    }
+    ids.iter().map(|id| have.get(id).copied().unwrap_or(0)).collect()
+}
+
+/// For other mods (Builder's shapes): up to `want` of plain item `id` from the joined chests
+/// around the player into their bag, nearest chest first, in one transaction (all that came out
+/// reached the bag, or nothing moved). How many arrived.
+pub fn refill(host: &mut dyn ServerHost, p: PlayerRef, id: &str, want: u64) -> u64 {
+    let Some((level, found)) = around(&*host, p) else { return 0 };
+    let entries = entries_of(host, level, &found);
+    // The plain item (a worn or enchanted copy is never spent as a building block).
+    let Some(entry) = entries.iter().find(|e| e.kind.item().id(&*host) == id && e.kind.as_stack().components().is_none()) else { return 0 };
+    let moved = host.transaction(|host, tx| {
+        let taken = take_from(host, tx, level, &found, entry, want);
+        if taken > 0 && crate::kit::inventory::fill(host, tx, p, &entry.kind, taken) == taken { Ok(taken) } else { Err(()) }
+    });
+    let moved = moved.unwrap_or(0);
+    if moved > 0 {
+        refresh_all(host);
+    }
+    moved
+}
+
+/// Quick-stash (the stash key, no screen open): every stack of the main inventory (not the
+/// hotbar) whose item the chests around already hold goes into them: the joined networks of every
+/// linked container within reach (`NEAR`), each stack in one transaction (all of it or none).
+/// The Deposit button's job, reached from the world. A chest sound and the count answer it.
+pub fn stash(host: &mut dyn ServerHost, p: PlayerRef) {
+    let Some((level, found)) = around(&*host, p) else { return };
     let entries = entries_of(host, level, &found);
     let mut moved = 0u64;
     for slot in 9..36 {
