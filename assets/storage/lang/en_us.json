@@ -1,13 +1,10 @@
 {
-  "storage.search": "Search…",
+  "storage.search": "Search %1$s chests…",
   "storage.sort.count": "Sorted by count",
   "storage.sort.name": "Sorted by name",
   "storage.sort.mod": "Sorted by mod",
-  "storage.find_hint": "F: show the chest",
   "storage.total": "In storage: %1$s",
   "storage.group": "%1$s kinds, %2$s in all: click to show them",
-  "storage.pin": "Middle-click: pin",
-  "storage.unpin": "Middle-click: unpin",
   "storage.clear": "Clear the search",
   "storage.tree.organization": "Organization",
   "storage.node.find": "Where Is It?",
@@ -36,7 +33,7 @@
   "storage.tidy": "Tidy: sort the chests and your bag",
   "storage.restock": "Fill your stacks from storage",
   "storage.capacity": "%1$s / %2$s slots, %3$s chests",
-  "storage.minimum": "Keep at least %1$s (Ctrl + wheel)",
+  "storage.minimum": "Keep at least %1$s",
   "storage.node.low_stock": "Running Low",
   "storage.node.auto_sort": "Tidy On Close",
   "storage.node.inventory": "Storage In Your Bag",
@@ -54,5 +51,7 @@
   "skills.perk.storage.open_box": "Right-click a shulker box in your inventory: it opens without placing it",
   "storage.config.shulker_open": "Open a shulker box from your inventory with a right-click",
   "storage.deposit": "Put in what storage already holds",
-  "storage.deposit_all": "Shift: everything (not the hotbar)"
+  "storage.deposit_all": "Shift: everything (not the hotbar)",
+  "key.storage.stash": "Storage: stash into the chests around",
+  "storage.stashed": "Stashed %s items"
 }

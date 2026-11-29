@@ -8,7 +8,7 @@ use crate::entries::{self, Pin, Shown, Sort};
 use crate::nbtjson;
 use crate::organize::Category;
 use crate::payloads::{self, Click, Comfort, Near, View, action, comfort};
-use mod_api::client::hud_layout::{Blend, PoseOp};
+use mod_api::client::hud_layout::Blend;
 use mod_api::client::widgets::{Outcome, TextField, WidgetId, Widgets};
 #[allow(unused_imports)]
 use mod_api::prelude::*;
@@ -26,11 +26,31 @@ const MARGIN: f32 = 7.0;
 const TOP: f32 = 18.0;
 const SCROLL_W: f32 = 14.0;
 /// The capacity bar under the list, and the gap around it.
-const BAR_H: f32 = 4.0;
+const BAR_H: f32 = 5.0;
 const BAR_GAP: f32 = 3.0;
 /// The gap between the chest's screen and the panel, and between the panel and the screen's edge.
 const GAP: f32 = 2.0;
-const EDGE: f32 = 4.0;
+/// The game's toast corner (top right): two stacked toasts, 160 wide and 32 tall each.
+const TOAST: [f32; 2] = [160.0, 64.0];
+/// Fewer list rows than this and the panel stays away.
+const MIN_ROWS: usize = 3;
+
+/// Where the recipe book opened, told by how far the screen was pushed from the centre.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Side {
+    Left,
+    Right,
+}
+
+fn book(x: f32, centred: f32) -> Option<Side> {
+    if x > centred + 20.0 {
+        Some(Side::Left)
+    } else if x < centred - 20.0 {
+        Some(Side::Right)
+    } else {
+        None
+    }
+}
 /// The clear button at the search field's end.
 const CLEAR_W: f32 = 11.0;
 /// Two presses on one entry closer than this are a double-click.
@@ -89,30 +109,40 @@ struct Panel {
 }
 
 impl Panel {
-    /// Beside `chest` on a `size` screen: to its right (the game's recipe book opens on the left),
-    /// else to its left, as wide as fits (3 to 9 columns), the whole screen's height.
+    /// Beside `chest` on a `size` screen, as tall as the chest's screen and level with it, as wide
+    /// as fits (3 to 9 columns). The game's recipe book pushes the screen aside; the panel takes
+    /// the other side, and hides when that side has no room, so the two never overlap. With no book
+    /// it sits on the left, away from the toast corner (top right); on the right it starts below
+    /// the toasts.
     fn beside(chest: Rect, size: [f32; 2]) -> Option<Self> {
         let fixed = 2.0 * MARGIN + 2.0 + SCROLL_W + 2.0 + SLOT;
         let fits = |room: f32| (((room - fixed) / SLOT).floor().max(0.0) as usize).min(MAX_COLUMNS);
         let width = |columns: usize| fixed + columns as f32 * SLOT;
         let left = fits(chest[0] - GAP);
         let right = fits(size[0] - (chest[0] + chest[2]) - GAP);
-        let (columns, x) = if right >= MIN_COLUMNS {
-            (right, chest[0] + chest[2] + GAP)
-        } else if left >= MIN_COLUMNS {
-            (left, chest[0] - GAP - width(left))
-        } else {
-            return None;
+        let centred = (size[0] - chest[2]) / 2.0;
+        let sides: &[bool] = match book(chest[0], centred) {
+            Some(Side::Left) => &[false],
+            Some(Side::Right) => &[true],
+            None => &[true, false],
         };
-        let (top, height) = if size[1] - 2.0 * EDGE > chest[3] { (EDGE, size[1] - 2.0 * EDGE) } else { (chest[1], chest[3]) };
+        let (columns, x) = sides.iter().find_map(|&on_left| {
+            let columns = if on_left { left } else { right };
+            (columns >= MIN_COLUMNS).then(|| (columns, if on_left { chest[0] - GAP - width(columns) } else { chest[0] + chest[2] + GAP }))
+        })?;
+        let mut top = chest[1];
+        if x + width(columns) > size[0] - TOAST[0] {
+            top = top.max(TOAST[1]);
+        }
+        let height = chest[1] + chest[3] - top;
         let button_rows = BUTTONS.len().div_ceil(columns);
         let below = BAR_GAP + BAR_H + BAR_GAP + button_rows as f32 * SLOT + MARGIN;
-        let rows = ((height - TOP - below) / SLOT).floor().max(1.0) as usize;
+        let rows = ((height - TOP - below) / SLOT).floor() as isize;
         let tabs = TABS.len() as f32 * SLOT;
-        if TOP + tabs + MARGIN > height {
+        if rows < MIN_ROWS as isize || TOP + tabs + MARGIN > height {
             return None;
         }
-        Some(Panel { rect: [x, top, width(columns), height], columns, rows, button_rows })
+        Some(Panel { rect: [x, top, width(columns), height], columns, rows: rows as usize, button_rows })
     }
 
     fn grid(&self) -> [f32; 2] {
@@ -244,6 +274,9 @@ pub fn closed() {
         u.row = 0;
         u.frozen = false;
         u.open.clear();
+        // A new screen starts unfiltered: a kept search made the next chest look emptied.
+        u.query.clear();
+        u.tab = None;
         u.last = None;
         u.ids.clear();
         if std::mem::take(&mut u.near) {
@@ -426,17 +459,6 @@ fn frame(draw: &mut dyn DrawContext, [x, y]: [f32; 2]) {
     draw.fill([x + 1.0, y + 1.0, 16.0, 16.0], 0xFF8B_8B8B);
 }
 
-/// An item count at half size in the slot's bottom-right corner.
-fn count(draw: &mut dyn DrawContext, n: u64, [x, y]: [f32; 2]) {
-    let text = entries::count_text(n);
-    let w = draw.text_width(&text) * 0.5;
-    let [tx, ty] = [(x + 17.0 - w) * 2.0, (y + 12.0) * 2.0];
-    let _ = draw.gui_paint(&[
-        GuiDraw::Push(vec![PoseOp::Scale(0.5, 0.5)]),
-        GuiDraw::Text { text: Text::literal(text), x: tx as i32, y: ty as i32, color: 0xFFFF_FFFF, shadow: true },
-        GuiDraw::Pop,
-    ]);
-}
 
 pub(crate) fn sprite(draw: &mut dyn DrawContext, name: &str, [x, y, w, h]: Rect) {
     let _ = draw.gui_paint(&[GuiDraw::Sprite {
@@ -565,7 +587,7 @@ pub fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenVi
         }
         let Some(view) = u.view.clone() else { return };
         panel_frame(draw, panel.rect);
-        // The search field, made once per chest opened, showing the search kept from the last one.
+        // The search field, made once per screen opened (the search clears on close).
         let field = panel.search();
         let query = u.query.clone();
         let (widgets, id) = u.widgets.get_or_insert_with(|| {
@@ -578,7 +600,9 @@ pub fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenVi
         if let Some(f) = widgets.text_field_mut(*id) {
             f.rect = field;
             f.bordered = true;
-            f.suggestion = f.value().is_empty().then(|| tr(host, "storage.search", "Search…"));
+            // Empty, the field says what the panel is: everything in the joined chests.
+            let hint = tr(host, "storage.search", "Search %1$s chests…").replace("%1$s", &view.containers.0.to_string());
+            f.suggestion = f.value().is_empty().then_some(hint);
         }
         let _ = widgets.draw(draw, host, screen.mouse);
         // The clear button: an x at the field's end while there is a search.
@@ -602,14 +626,11 @@ pub fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenVi
                 if low_marks && pin.as_ref().is_some_and(|p| entries::low(p.min, n)) {
                     draw.fill([inner[0], inner[1], 16.0, 16.0], 0xFFC0_3030);
                 }
-                match u.stacks.get(i).and_then(Option::as_ref) {
-                    Some(stack) => {
-                        draw.item_stack(stack, inner, 16.0);
-                    }
-                    None => icon(host, draw, &u.ids[i], inner),
-                }
-                if n > 1 {
-                    count(draw, n, at);
+                // The item and its count as the game draws a slot's (its font, its corner; 1.2k past 999).
+                let stack = u.stacks.get(i).and_then(Option::clone).or_else(|| stack_of(host, None, &u.ids[i]));
+                if let Some(stack) = stack {
+                    let label = (n > 1).then(|| entries::count_text(n));
+                    draw.gui_draw_item_with(&stack, inner, label.as_deref());
                 }
                 // A group's mark: a small plus at the top right, as a bundle hints at more inside.
                 if group.is_some() {
@@ -639,14 +660,16 @@ pub fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenVi
             let r = panel.tab(i);
             slot_button(host, draw, r, item, inside(r, screen.mouse), *t == tab);
         }
-        // The capacity bar: green, amber past 75%, red past 90%.
+        // How full the chests are, drawn as the game's experience bar.
         let (used, all) = capacity(&view);
         let bar = panel.bar();
-        draw.fill(bar, 0xFF37_3737);
+        sprite(draw, "hud/experience_bar_background", bar);
         if all > 0 {
-            let share = used as f32 / all as f32;
-            let colour = if share > 0.9 { 0xFFE0_4040 } else if share > 0.75 { 0xFFE0_A030 } else { 0xFF50_C050 };
-            draw.fill([bar[0], bar[1], (bar[2] * share).round(), bar[3]], colour);
+            let filled = (bar[2] * used as f32 / all as f32).round();
+            if draw.push_clip([bar[0], bar[1], filled, bar[3]]).is_ok() {
+                sprite(draw, "hud/experience_bar_progress", bar);
+                let _ = draw.pop_clip();
+            }
         }
         // The buttons.
         for (i, b) in buttons(&view).into_iter().enumerate() {
@@ -711,16 +734,12 @@ pub fn hover(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &ScreenV
                         }
                         None => {}
                     }
-                    if view.comforts.0 & FIND_BIT != 0 && i < view.ids.len() {
-                        l.push(line("storage.find_hint", "F: show the chest"));
-                    }
                     let pin = pin_of(u, &u.ids[i]).cloned();
                     if view.comforts.0 & LOW_BIT != 0
                         && let Some(p) = &pin
                     {
-                        l.push(Text::literal(fill("storage.minimum", "Keep at least %1$s (Ctrl + wheel)", &[p.min.to_string()])));
+                        l.push(Text::literal(fill("storage.minimum", "Keep at least %1$s", &[p.min.to_string()])));
                     }
-                    l.push(if pin.is_some() { line("storage.unpin", "Middle-click: unpin") } else { line("storage.pin", "Middle-click: pin") });
                     l
                 }
                 None => vec![],
@@ -988,19 +1007,52 @@ mod tests {
             assert!(within(p.bar(), p.rect));
             assert!(within(p.track(), p.rect));
             assert!(within(p.search(), p.rect) && within(p.clear(), p.rect), "{w}: search row outside");
-            assert!(p.rect[1] >= 0.0 && p.rect[1] + p.rect[3] <= 300.0, "{w}: taller than the screen");
-            assert!(p.rect[3] > c[3], "{w}: not using the screen height");
+            assert!(p.rect[1] >= c[1] && p.rect[1] + p.rect[3] == c[1] + c[3], "{w}: not level with the chest's screen");
+            let toast = [w - TOAST[0], 0.0, TOAST[0], TOAST[1]];
+            assert!(p.rect[0] + p.rect[2] <= toast[0] || p.rect[1] >= toast[3], "{w}: in the toast corner");
         }
     }
 
     #[test]
     fn narrow_panels_wrap_their_buttons() {
-        // Just room for 3 columns on the right: 50 pixels of frame and scrollbar, 3 slots.
-        let p = Panel::beside([200.0, 20.0, 176.0, 166.0], [200.0 + 176.0 + 2.0 + 50.0 + 54.0, 270.0]).unwrap();
+        // Just room for 3 columns on the right (the book is on the left): 50 pixels of frame and
+        // scrollbar, 3 slots.
+        let p = Panel::beside([200.0, 80.0, 176.0, 166.0], [200.0 + 176.0 + 2.0 + 50.0 + 54.0, 270.0]).unwrap();
         assert_eq!(p.columns, 3);
         assert_eq!(p.button_rows, 2);
-        let wide = Panel::beside([0.0, 20.0, 176.0, 222.0], [600.0, 270.0]).unwrap();
+        let wide = Panel::beside([212.0, 20.0, 176.0, 222.0], [600.0, 270.0]).unwrap();
         assert_eq!(wide.button_rows, 1);
         assert!(wide.rows > p.rows);
+    }
+
+    #[test]
+    fn the_panel_takes_the_side_the_recipe_book_leaves() {
+        // 533 x 300 (scale 3): no book, the chest centred: the panel goes left.
+        let c = chest(533.0);
+        let p = Panel::beside(c, [533.0, 300.0]).unwrap();
+        assert!(p.rect[0] + p.rect[2] <= c[0]);
+        // The book on the left pushes the screen right: the panel goes right (below the toasts),
+        // or stays away when 3 columns don't fit there; never under the book.
+        for w in [533.0, 640.0, 960.0] {
+            let c = chest(w);
+            let pushed = [c[0] + 77.0, c[1], c[2], c[3]];
+            if let Some(p) = Panel::beside(pushed, [w, 300.0]) {
+                assert!(p.rect[0] >= pushed[0] + pushed[2], "{w}: under the book");
+            }
+            // The book on the right (right-to-left): the panel goes left, or stays away.
+            let pushed = [c[0] - 77.0, c[1], c[2], c[3]];
+            if let Some(p) = Panel::beside(pushed, [w, 300.0]) {
+                assert!(p.rect[0] + p.rect[2] <= pushed[0], "{w}: under the book");
+            }
+        }
+        // A wide screen has room on the far side of the book.
+        let c = chest(960.0);
+        assert!(Panel::beside([c[0] + 77.0, c[1], c[2], c[3]], [960.0, 300.0]).is_some());
+        // At scale 4 (400 x 225) with the book open there is no room on its other side: no panel
+        // rather than one under the book.
+        let c4 = [((400.0 - 176.0) / 2.0 + 77.0f32).floor(), 29.0, 176.0, 166.0];
+        if let Some(p) = Panel::beside(c4, [400.0, 225.0]) {
+            assert!(p.rect[0] >= c4[0] + c4[2], "under the book");
+        }
     }
 }

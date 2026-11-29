@@ -136,6 +136,7 @@ pub fn comfort(request: Comfort, cx: &mut dyn IPayloadContext) -> Result<(), Str
         comfort::MATCH => server::deposit_matching(host, p),
         comfort::RESTOCK => server::restock(host, p),
         comfort::BAG => server::sort_bag(host, p),
+        comfort::STASH => server::stash(host, p),
         _ => {}
     }
     Ok(())

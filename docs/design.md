@@ -30,7 +30,7 @@ leaves every item where it was.
   It fills stacks already in storage first, then empty slots, as hoppers do. Shift-clicks in the
   inventory move into the opened chest, as always.
 - **Search** in any language; `@mod` for a mod's items, `#tag` for an item tag. The search is
-  kept for the next chest and always shown.
+  cleared when the screen closes (a kept search made the next chest look emptied).
 - **Sort**: by count, name or mod (one button, its icon showing which).
 - **Live**: every move refreshes every player's open panel at once; other changes (hoppers, a
   player at another chest) show within a second.
@@ -301,3 +301,32 @@ inventory (any screen showing it) and it opens without being placed.
   shulker box inside one.
 - While a box is open from the bag, Peek steps aside (`storage:boxed`), so its contents never show
   twice on one screen.
+
+**The in-game audit (2026-11-29), fixed:**
+
+- The panel sat in the toast corner and under the recipe book. It is now as tall as the chest's
+  screen and level with it, on the left with no book (toasts are top right), on the side the book
+  leaves when it is open (the screen is pushed from the centre), and hidden when 3 columns don't
+  fit there. Seen: chest and crafting table with the panel on the left; the book open at scale 3
+  and the panel stepped away instead of sitting under it.
+- The search cleared on close (a kept "iron" made the next chest look emptied); the empty field
+  names the panel ("Search 2 chests…").
+- Counts in the game's own slot font, 3 characters at most (999, 1k, 15k, 1M; the exact total in
+  the tooltip when shortened); the capacity strip is the game's experience bar; the tooltip lost
+  its instruction lines (pin and find are taught in the README and the perk line).
+
+**Quick-stash** (from batch 6): the stash key (`, beside 1; every letter is already the game's,
+Horizon's or another mod's) outside any screen puts every main-bag stack whose item the chests
+within 5 blocks (and their joined networks) already hold into them, one transaction a stack; the
+hotbar stays. It is the Deposit button's job from the world: one action, `items.deposit`, in
+`tools/inventory.json`. Seen: 20 iron and 30 logs went to the chests holding iron and logs; 7 dirt
+(no home) and 3 iron in the hotbar stayed; a barrel sound and "Stashed 50 items".
+
+**Shulker From Your Bag, every risk seen in the game (2026-11-29, the selected build):** opens
+from a hotbar slot and from the main inventory (moved to the hand and back on close); taking out
+writes the item at once; its own slot takes no click; a box can't go in by click or Shift; dying
+with it open drops exactly one box with its contents; two players each open their own box at the
+same time; a friend picking up a dropped open box gets exactly one; quitting the game with a box
+open saved the box with what was left in it (3 emeralds) and the 10 diamonds taken out, once
+(read from the saved player file). Not driven by the test tool: a number-key swap onto the box's
+slots (the game leaves those to the mod, which answers none).

@@ -68,6 +68,9 @@ pub mod comfort {
     pub const RESTOCK: i32 = 4;
     /// Sort the bag: the player's main inventory merged and ordered (everyone has it).
     pub const BAG: i32 = 5;
+    /// Quick-stash: the stash key in the world; what the bag holds that the chests around already
+    /// hold goes into them (the Deposit button's job, from the world).
+    pub const STASH: i32 = 6;
 }
 
 /// Client → server: the player's own inventory screen opened (`open`) or closed; with the

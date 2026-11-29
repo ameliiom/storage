@@ -768,6 +768,57 @@ pub fn deposit_matching(host: &mut dyn ServerHost, p: PlayerRef) {
     refresh_all(host);
 }
 
+/// Quick-stash (the stash key, no screen open): every stack of the main inventory (not the
+/// hotbar) whose item the chests around already hold goes into them: the joined networks of every
+/// linked container within reach (`NEAR`), each stack in one transaction (all of it or none).
+/// The Deposit button's job, reached from the world. A chest sound and the count answer it.
+pub fn stash(host: &mut dyn ServerHost, p: PlayerRef) {
+    let (Some(dimension), Some(at)) = (p.dimension(&*host), p.entity().block_position(&*host)) else { return };
+    let Some(level) = host.level(&dimension.to_string()) else { return };
+    let cap = skills::network(&*host, p);
+    let mut found: Vec<Pos> = Vec::new();
+    for dx in -NEAR..=NEAR {
+        for dy in -NEAR..=NEAR {
+            for dz in -NEAR..=NEAR {
+                let pos = [at[0] + dx, at[1] + 1 + dy, at[2] + dz];
+                if dx * dx + dy * dy + dz * dz > NEAR * NEAR || found.contains(&pos) || block_at(&*host, level, pos) == Block::Other {
+                    continue;
+                }
+                for c in walk(&*host, level, pos, cap) {
+                    if found.len() < cap && !found.contains(&c) {
+                        found.push(c);
+                    }
+                }
+            }
+        }
+    }
+    if found.is_empty() {
+        return;
+    }
+    let entries = entries_of(host, level, &found);
+    let mut moved = 0u64;
+    for slot in 9..36 {
+        let place = ItemPlace::PlayerSlot { player: p.uuid(), slot };
+        let Some(kind) = place.resource(host) else { continue };
+        if !entries.iter().any(|e| e.kind == kind) {
+            continue;
+        }
+        let n = place.amount(host);
+        let done = host.transaction(|host, tx| {
+            let taken = u64::from(place.extract(host, tx, &kind, n));
+            let stored = put_into(host, tx, level, &found, &kind, taken);
+            if taken > 0 && stored == taken { Ok(stored) } else { Err(()) }
+        });
+        moved += done.unwrap_or(0);
+    }
+    if moved > 0 {
+        skills::moved(host, p, moved);
+        let _ = p.play_sound(host, "minecraft:block.barrel.close", mod_api::SoundSource::Players, 0.6, 1.2);
+        let _ = p.action_bar(host, mod_api::Text::translate("storage.stashed", vec![mod_api::Text::literal(moved.to_string())]));
+        refresh_all(host);
+    }
+}
+
 /// Restock: every partial stack in the inventory (hotbar included) is filled from storage.
 /// Sort the bag: the main inventory (slots 9 to 35; the hotbar and armour stay) with partial
 /// stacks merged, ordered as Sort chests orders chests, in one transaction: if the stacks would

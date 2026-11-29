@@ -41,6 +41,9 @@ use mod_api::{
 use mod_api::prelude::*;
 
 pub(crate) const MOD_ID: &str = "storage";
+/// The quick-stash key: ` (grave), beside 1; every letter is the game's, Horizon's or another
+/// mod's already (tools/facts_gate.py checks).
+const STASH_KEY: &str = "stash";
 
 /// Settings (Options > Mods > Storage).
 pub(crate) mod setting {
@@ -74,6 +77,9 @@ impl Hooks for Mod {
         for key in setting::ALL {
             let _ = r.register_setting(key.spec(MOD_ID));
         }
+        let mut key = mod_api::KeyRegistration::new(STASH_KEY, "key.keyboard.grave.accent");
+        key.label = "key.storage.stash".into();
+        r.register_key_mapping(key);
         r.attach_item_part_tag("minecraft:shulker_boxes", "storage:peek", std::sync::Arc::new(peek::Peek));
         // A shulker box item gets the game's own item handler over its `minecraft:container` (27
         // slots; the game's insert never puts a shulker box in), so a box opened from the bag is
@@ -160,6 +166,17 @@ impl Hooks for Mod {
     fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut ClientTickPreEvent) {
         client::tick(host);
         shulker::client_tick(host);
+        // Quick-stash: the key in the world (a screen takes keys for itself).
+        let mut stash = false;
+        while host.consume_click(MOD_ID, STASH_KEY) {
+            stash = true;
+        }
+        if stash
+            && let Some(token) = payloads::COMFORT.get()
+            && let Err(e) = token.send(host, &payloads::Comfort { kind: mod_api::VarInt(payloads::comfort::STASH), index: mod_api::VarInt(-1), id: String::new() })
+        {
+            eprintln!("[storage] sending the stash: {e:?}");
+        }
     }
 
     /// Open a shulker box from the bag: a right-click on one box with an empty cursor, on both

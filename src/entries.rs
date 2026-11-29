@@ -186,21 +186,15 @@ pub fn low(min: u64, total: u64) -> bool {
     min > 0 && total < min
 }
 
-/// A total as an item count shows it: up to 999 as is, then `1.2k`, `15k`, `1.2M`, Latin digits.
+/// A total as a slot's count shows it, in the game's own font: at most 3 characters, so it stays
+/// in its slot: up to 999 as is, then `1k`, `15k`, `999k`, `1M`, Latin digits (the exact total
+/// is in the entry's tooltip whenever it is shortened).
 pub fn count_text(n: u64) -> String {
-    fn short(n: u64, unit: u64, suffix: &str) -> String {
-        let tenths = n * 10 / unit;
-        if tenths < 100 && !tenths.is_multiple_of(10) {
-            format!("{}.{}{suffix}", tenths / 10, tenths % 10)
-        } else {
-            format!("{}{suffix}", n / unit)
-        }
-    }
     match n {
         0..=999 => n.to_string(),
-        1_000..=999_999 => short(n, 1_000, "k"),
-        1_000_000..=999_999_999 => short(n, 1_000_000, "M"),
-        _ => short(n, 1_000_000_000, "G"),
+        1_000..=999_999 => format!("{}k", n / 1_000),
+        1_000_000..=999_999_999 => format!("{}M", n / 1_000_000),
+        _ => format!("{}G", (n / 1_000_000_000).min(999)),
     }
 }
 
@@ -278,10 +272,13 @@ mod tests {
 
     #[test]
     fn counts_read_short_with_latin_digits() {
-        let cases = [(0, "0"), (999, "999"), (1_000, "1k"), (1_234, "1.2k"), (15_400, "15k"), (999_999, "999k"), (1_250_000, "1.2M"), (3_000_000_000, "3G")];
+        let cases = [(0, "0"), (999, "999"), (1_000, "1k"), (1_234, "1k"), (15_400, "15k"), (999_999, "999k"), (1_250_000, "1M"), (3_000_000_000, "3G")];
         for (n, text) in cases {
             assert_eq!(count_text(n), text, "{n}");
-            assert!(count_text(n).is_ascii());
+        }
+        // Every count fits a slot: 3 characters at most, Latin digits.
+        for n in (0..64).map(|i| 1u64 << i).chain([u64::MAX]) {
+            assert!(count_text(n).len() <= 4 && count_text(n).is_ascii(), "{n}: {}", count_text(n));
         }
     }
 

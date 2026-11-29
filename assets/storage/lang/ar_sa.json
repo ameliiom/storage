@@ -1,13 +1,10 @@
 {
-  "storage.search": "بحث…",
+  "storage.search": "ابحث في %1$s صناديق…",
   "storage.sort.count": "مرتب حسب العدد",
   "storage.sort.name": "مرتب حسب الاسم",
   "storage.sort.mod": "مرتب حسب المود",
-  "storage.find_hint": "F: وريني الصندوق",
   "storage.total": "في المخزن: %1$s",
   "storage.group": "%1$s أنواع، %2$s كلها: اضغط تشوفها",
-  "storage.pin": "الضغط الأوسط: ثبّت",
-  "storage.unpin": "الضغط الأوسط: فك التثبيت",
   "storage.clear": "امسح البحث",
   "storage.tree.organization": "التنظيم",
   "storage.node.find": "وين هو؟",
@@ -36,7 +33,7 @@
   "storage.tidy": "رتّب: الصناديق وشنطتك",
   "storage.restock": "كمّل ستاكاتك من التخزين",
   "storage.capacity": "%1$s / %2$s خانة، %3$s صندوق",
-  "storage.minimum": "خل منه %1$s على الأقل (Ctrl + العجلة)",
+  "storage.minimum": "خل منه %1$s على الأقل",
   "storage.node.low_stock": "قرب يخلص",
   "storage.node.auto_sort": "ترتيب عند السكّة",
   "storage.node.inventory": "التخزين في شنطتك",
@@ -54,5 +51,7 @@
   "skills.perk.storage.open_box": "كبس يمين على صندوق الشلكر بشنطتك: ينفتح بدون ما تحطه",
   "storage.config.shulker_open": "افتح صندوق الشلكر من شنطتك بكبسة يمين",
   "storage.deposit": "حط اللي موجود أصلاً في التخزين",
-  "storage.deposit_all": "مع Shift: كل شي (غير الشريط)"
+  "storage.deposit_all": "مع Shift: كل شي (غير الشريط)",
+  "key.storage.stash": "التخزين: حط بالصناديق اللي حولك",
+  "storage.stashed": "انحط %s غرض"
 }

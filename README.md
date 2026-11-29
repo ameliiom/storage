@@ -3,7 +3,8 @@
 For [Horizon](https://playhorizon.dev) (Minecraft: Java Edition 26.3 in Rust). Open any chest that touches other chests, and beside the chest's own screen a panel shows everything in all of them as one list: same items merged with their total, search, sort. No new blocks, no cables: your chests, your inventory and the cursor stay the game's own. English and Arabic.
 
 ## How it plays
-- **Open any chest, barrel or shulker box** joined to others (touching, or touching one that does). The panel sits beside the chest screen.
+- **Open any chest, barrel or shulker box** joined to others (touching, or touching one that does). The panel sits beside the chest screen, as tall as it, on the left (away from the game's toasts); with the recipe book open it takes the other side, or steps away when there's no room. Its empty search box says how many chests it holds ("Search 4 chests…"), and the search clears when the screen closes.
+- **Quick-stash**: press **`** (beside 1) near your chests, no screen open: everything in your bag (not the hotbar) that already has a home in the chests around you goes there, with a chest sound and the count.
 - **Take and put with the game's own clicks**, as on any slot: click an entry for a stack (right-click: half), **Shift-click** straight into your inventory; with something on the cursor, click the list to put it in (right-click: one). **Q** over an entry drops one, **Ctrl+Q** a stack.
 - **Search** in any language, `@mod` for a mod's items, `#tag` for an item tag, `$text` inside tooltips (`$sharp` finds Sharpness swords, in any language); the **x** clears it.
 - Items show as they are: enchantment glint, durability bar, the game's own tooltip.
